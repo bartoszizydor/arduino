@@ -123,6 +123,7 @@ nav.tabs{display:none}
         <div class="stage" id="stage"><div class="stage-tools" role="group" aria-label="Sterowanie widokiem"><button type="button" id="modeRotate" aria-pressed="true">Obracaj</button><button type="button" id="modePan" aria-pressed="false">Przesuwaj</button></div><span class="stage-help">Kółko myszy: zbliżenie. Prawy przycisk myszy lub dwa palce: przesuwanie.</span><button class="btn stage-reset" id="resetView" type="button">Widok</button></div>
         <div class="ctl" id="pressBox" hidden><div class="push" id="pushBtn" role="button" tabindex="0" aria-label="Przycisk na pinie 2, przytrzymaj"></div><div class="meta"><div class="name">Przycisk</div><div class="sub">przytrzymaj, żeby wcisnąć</div></div></div>
         <div class="ctl" id="lightBox" hidden><div class="meta"><div class="name">Jasność w pokoju: <span id="lightVal">jasno</span></div><input type="range" id="lightRange" min="0" max="1023" value="800" aria-label="Jasność w pokoju"></div></div>
+        <div class="ctl" id="tempBox" hidden><div class="meta"><div class="name">Temperatura w pokoju: <span id="tempVal">21</span> °C</div><input type="range" id="tempRange" min="0" max="40" value="21" aria-label="Temperatura w pokoju"></div></div>
         <div class="info"><div><h3>Potrzebujesz</h3><ul id="partsList"></ul></div><div><h3>Podłącz po kolei</h3><ol id="stepsList"></ol></div></div>
       </div>
     </section>
@@ -479,6 +480,16 @@ function scheduleRender(){ needRender = true; if(typeof renderStates === 'functi
     resistor(hole(5,"g"), hole(8,"g"), R10K, g2);
     wire(hole(8,"j"), hole(8,"Bm"), 0x1d1d1d, 0.35, g2, 0.04);
     parts.light = {glowMat}; }
+  { const g2 = grp("temp");
+    const L = [hole(15,"h"), hole(16,"h"), hole(17,"h")], c = L[1];
+    L.forEach(h=> rod(h.clone().setY(BBT-0.05), h.clone().setY(BBT+0.34), 0.022, metal, g2));
+    const tm = M(0x1b1e20,{roughness:0.5});
+    const half = new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.3,0.5,24,1,false,-Math.PI/2,Math.PI), tm); half.position.set(c.x, BBT+0.58, c.z); g2.add(half);
+    box(0.6,0.5,0.04,tm,c.x,BBT+0.58,c.z-0.02,g2);
+    wire(hole(15,"j"), hole(15,"Bp"), 0xd83a2e, 0.35, g2, 0.04);
+    wire(hole(17,"j"), hole(17,"Bm"), 0x1d1d1d, 0.35, g2, 0.04);
+    wire(anTop(1), hole(16,"f"), 0x3fbf5f, 1.7, g2);
+    parts.temp = {}; }
   { const g2 = grp("pot");
     const c = hole(12,"h");
     [11,12,13].forEach(k=> rod(hole(k,"h").setY(BBT-0.05), hole(k,"h").setY(BBT+0.1), 0.025, metal, g2));
@@ -537,7 +548,7 @@ function scheduleRender(){ needRender = true; if(typeof renderStates === 'functi
   new ResizeObserver(resize).observe(stage); resize();
 
   scene3.ok = true;
-  const BOTTOM = ["light","pot","buzzer"];
+  const BOTTOM = ["light","pot","buzzer","temp"];
   scene3.setVisible = (list)=>{
     Object.keys(groups).forEach(id=>{
       groups[id].visible = id==="power" ? list.length>0 : id==="bottom" ? list.some(x=>BOTTOM.includes(x)) : list.includes(id); });
@@ -603,7 +614,8 @@ Blockly.common.defineBlocksWithJsonArray([
   {type:"cd_button", message0:"przycisk pin %1 %2 kliknięty?", args0:[{type:"field_dropdown",name:"PIN",options:withDefault(DPINS,"2")},{type:"field_dropdown",name:"IS",options:[["jest","1"],["nie jest","0"]]}], output:"Boolean", colour:C_STER},
   // Czujniki analogowe
   {type:"cd_light_val", message0:"light pin %1 odczytaj natężenie", args0:[{type:"field_dropdown",name:"PIN",options:APINS}], output:"Number", colour:C_CZUJ},
-  {type:"cd_light_is", message0:"light pin %1 wskazuje, że jest %2", args0:[{type:"field_dropdown",name:"PIN",options:APINS},{type:"field_dropdown",name:"S",options:[["jasno","1"],["ciemno","0"]]}], output:"Boolean", colour:C_CZUJ}
+  {type:"cd_light_is", message0:"light pin %1 wskazuje, że jest %2", args0:[{type:"field_dropdown",name:"PIN",options:APINS},{type:"field_dropdown",name:"S",options:[["jasno","1"],["ciemno","0"]]}], output:"Boolean", colour:C_CZUJ},
+  {type:"cd_lm35", message0:"LM35 pin %1 odczytaj temp. w %2", args0:[{type:"field_dropdown",name:"PIN",options:withDefault(APINS,"A1")},{type:"field_dropdown",name:"U",options:[["°C","C"],["°F","F"]]}], output:"Number", colour:C_CZUJ, tooltip:"Czujnik temperatury LM35. Zwraca temperaturę w stopniach."}
 ]);
 const theme = Blockly.Theme.defineTheme("cd", {base:Blockly.Themes.Classic,
   blockStyles:{ math_blocks:{colourPrimary:C_DANE}, text_blocks:{colourPrimary:C_TEKST}, variable_blocks:{colourPrimary:C_ZMIENNE}, logic_blocks:{colourPrimary:C_DANE}, loop_blocks:{colourPrimary:C_KONTROLA} },
@@ -636,6 +648,8 @@ const B = {
   wait:(t,u="s")=>({type:"cd_wait",fields:{U:u},inputs:{T:B.n(t)}}),
   btn:()=>({type:"cd_button",fields:{PIN:"2",IS:"1"}}),
   light:s=>({type:"cd_light_is",fields:{PIN:"A0",S:s?"1":"0"}}),
+  lm35:()=>({type:"cd_lm35",fields:{PIN:"A1",U:"C"}}),
+  gt:(a,n)=>({type:"cd_compare",fields:{OP:">"},inputs:{A:{block:a},B:{block:{type:"math_number",fields:{NUM:n}}}}}),
   tone:(f,d)=>({type:"cd_tone",inputs:{F:B.n(f),D:B.n(d)}}),
   buzzCfg:(pin,vol)=>({type:"cd_buzzer_config",fields:{PIN:String(pin),VOL:vol}}),
   note:(n,d)=>({type:"cd_note",fields:{N:String(n),D:String(d)}}),
@@ -675,6 +689,7 @@ function generateCpp(){
       case "cd_button": ctx.inp.add(b.getFieldValue("PIN")); return "(digitalRead("+b.getFieldValue("PIN")+") == "+(b.getFieldValue("IS")==="1"?"HIGH":"LOW")+")";
       case "cd_light_val": return "analogRead("+b.getFieldValue("PIN")+")";
       case "cd_light_is": return "(analogRead("+b.getFieldValue("PIN")+") "+(b.getFieldValue("S")==="1"?">= 500":"< 500")+")";
+      case "cd_lm35": { const c = "(analogRead("+b.getFieldValue("PIN")+") * 500.0 / 1023)"; return b.getFieldValue("U")==="F" ? "("+c+" * 9 / 5 + 32)" : c; }
       case "variables_get": return cppName(b.getField("VAR").getText());
       default: return "0";
     }
@@ -752,7 +767,17 @@ const LESSONS = [
     parts:[{type:"servo"}],
     need:["płytka Arduino UNO i kabel USB","1 serwo SG90","przewody połączeniowe"],
     steps:["Pomarańczowy przewód serwa połącz z pinem 6.","Czerwony przewód serwa połącz z linią + (5V).","Brązowy przewód serwa połącz z linią − (GND).","Pin 5V połącz z linią +, a pin GND z linią −."],
-    sol:()=>B.prog([],[B.servoA(0),B.wait(1),B.servoA(90),B.wait(1),B.servoA(180),B.wait(1)]) }
+    sol:()=>B.prog([],[B.servoA(0),B.wait(1),B.servoA(90),B.wait(1),B.servoA(180),B.wait(1)]) },
+  { id:"l9", title:"Czujnik temperatury", goal:"Gdy jest ciepło (powyżej 25°C), świeci czerwona dioda. Gdy jest chłodniej, świeci zielona.",
+    parts:[{type:"led",pin:10,slot:0},{type:"led",pin:8,slot:1},{type:"temp"}],
+    need:["płytka Arduino UNO i kabel USB","płytka stykowa","2 diody (czerwona i zielona) i 2 rezystory 220 Ω","1 czujnik temperatury LM35","przewody połączeniowe"],
+    steps:["Podłącz czerwoną diodę do pinu 10, a zieloną do pinu 8, jak w lekcji 2.","Wstaw czujnik LM35 płaską stroną do siebie.","Lewą nóżkę czujnika połącz z linią + (5V), a prawą z linią − (GND).","Środkową nóżkę połącz z pinem A1 (zielony przewód).","Pin 5V połącz z linią +, a pin GND z linią −.","W symulatorze zmień temperaturę suwakiem pod płytką."],
+    sol:()=>B.prog([],[B.IFE(B.gt(B.lm35(),25),[B.led(1,10),B.led(0,8)],[B.led(0,10),B.led(1,8)]),B.wait(0.5)]) },
+  { id:"l10", title:"Temperatura i światło", goal:"Mini stacja pogodowa: czerwona dioda świeci, gdy jest ciepło (powyżej 25°C), a żółta, gdy jest ciemno.",
+    parts:[{type:"led",pin:10,slot:0},{type:"led",pin:9,slot:1},{type:"temp"},{type:"ldr",slot:2}],
+    need:["2 diody (czerwona i żółta) i 2 rezystory 220 Ω","czujnik temperatury LM35 z lekcji 9","czujnik światła i rezystor 10 kΩ z lekcji 7","przewody połączeniowe"],
+    steps:["Podłącz czerwoną diodę do pinu 10, a żółtą do pinu 9.","Podłącz czujnik temperatury LM35 jak w lekcji 9 (środkowa nóżka do A1).","Podłącz czujnik światła jak w lekcji 7 (do A0).","Pin 5V połącz z linią +, a pin GND z linią −.","W symulatorze zmieniaj temperaturę i jasność suwakami pod płytką."],
+    sol:()=>B.prog([],[B.IFE(B.gt(B.lm35(),25),[B.led(1,10)],[B.led(0,10)]),B.IFE(B.light(0),[B.led(1,9)],[B.led(0,9)]),B.wait(0.5)]) }
 ];
 B.servoA = a => ({type:"cd_servo",fields:{PIN:"6"},inputs:{A:B.n(a)}});
 
@@ -779,6 +804,8 @@ push.addEventListener("contextmenu", e=>e.preventDefault());
 const partIds = l => l.parts.map(p=> p.type==="led" ? "led"+p.pin : p.type==="ldr" ? "light" : p.type);
 const lightRange = document.getElementById("lightRange");
 lightRange.addEventListener("input", ()=>{ ui.A0 = +lightRange.value; document.getElementById("lightVal").textContent = ui.A0 < 500 ? "ciemno" : "jasno"; scheduleRender(); });
+const tempRange = document.getElementById("tempRange");
+tempRange.addEventListener("input", ()=>{ ui.A1 = Math.round(+tempRange.value*1023/500); document.getElementById("tempVal").textContent = tempRange.value; scheduleRender(); });
 function openLesson(id){
   if(board.running){ runToken++; stopRun(); }
   current = LESSONS.find(l=>l.id===id) || LESSONS[0];
@@ -789,7 +816,8 @@ function openLesson(id){
   document.getElementById("stepsList").innerHTML = current.steps.map(t=>`<li>${t}</li>`).join("");
   document.getElementById("pressBox").hidden = !current.parts.some(p=>p.type==="button");
   document.getElementById("lightBox").hidden = !current.parts.some(p=>p.type==="ldr");
-  board.reset(); hideMsg(); ui.button = false; ui.A0 = +lightRange.value;
+  document.getElementById("tempBox").hidden = !current.parts.some(p=>p.type==="temp");
+  board.reset(); hideMsg(); ui.button = false; ui.A0 = +lightRange.value; ui.A1 = Math.round(+tempRange.value*1023/500);
   if(scene3.ok){ scene3.setVisible(partIds(current)); const sv = current.parts.some(p=>p.type==="servo"); scene3.focus(sv ? 1.6 : -2.1, sv ? 0.78 : 0.7); }
   renderLessons(); showProgram();
 }
