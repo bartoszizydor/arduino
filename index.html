@@ -70,6 +70,10 @@ main{min-height:0;display:grid;grid-template-columns:240px minmax(0,1.15fr) minm
 .ctl .sub{font-size:12.5px;color:var(--muted)}
 .ctl .meta{flex:1}
 .ctl input[type=range]{width:100%;accent-color:var(--primary)}
+.keypad{display:grid;grid-template-columns:repeat(4,46px);gap:6px;margin-top:8px}
+.keypad button{height:40px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-weight:700;font-size:16px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
+.keypad button.letter{background:#E8F1FB;color:#1E63A6}
+.keypad button.down{background:var(--primary);color:var(--primary-ink);border-color:transparent}
 .push{width:52px;height:52px;flex:none;border-radius:50%;border:4px solid #2F3D42;background:radial-gradient(circle at 40% 35%,#E5544E,#9E211C);cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 4px 0 #11191C}
 .push.down{transform:translateY(3px);box-shadow:0 1px 0 #11191C;filter:brightness(1.25)}
 .info{margin-top:16px}
@@ -124,6 +128,8 @@ nav.tabs{display:none}
         <div class="ctl" id="pressBox" hidden><div class="push" id="pushBtn" role="button" tabindex="0" aria-label="Przycisk na pinie 2, przytrzymaj"></div><div class="meta"><div class="name">Przycisk</div><div class="sub">przytrzymaj, żeby wcisnąć</div></div></div>
         <div class="ctl" id="lightBox" hidden><div class="meta"><div class="name">Jasność w pokoju: <span id="lightVal">jasno</span></div><input type="range" id="lightRange" min="0" max="1023" value="800" aria-label="Jasność w pokoju"></div></div>
         <div class="ctl" id="tempBox" hidden><div class="meta"><div class="name">Temperatura w pokoju: <span id="tempVal">21</span> °C</div><input type="range" id="tempRange" min="0" max="40" value="21" aria-label="Temperatura w pokoju"></div></div>
+        <div class="ctl" id="keyBox" hidden><div class="meta"><div class="name">Klawiatura numeryczna 4x4</div><div class="sub">kliknij klawisz</div><div class="keypad" id="keypad"></div></div></div>
+        <div class="ctl" id="distBox" hidden><div class="meta"><div class="name">Odległość przeszkody: <span id="distVal">30</span> cm</div><input type="range" id="distRange" min="2" max="60" value="30" aria-label="Odległość przeszkody od czujnika"></div></div>
         <div class="info"><div><h3>Potrzebujesz</h3><ul id="partsList"></ul></div><div><h3>Podłącz po kolei</h3><ol id="stepsList"></ol></div></div>
       </div>
     </section>
@@ -512,6 +518,68 @@ function scheduleRender(){ needRender = true; if(typeof renderStates === 'functi
     wire(out.clone().add(V(0,0,0.06)), hole(41,"Tm"), 0x6b3b17, 0.8, g2, 0.04);
     parts.servo = {arm}; }
 
+  /* ---------- czujnik odległości HC-SR04 ---------- */
+  { const g2 = grp("ultra");
+    const pins = [44,45,46,47].map(c=>hole(c,"a"));
+    pins.forEach(h=> rod(h.clone().setY(BBT-0.05), h.clone().setY(BBT+0.5), 0.025, metal, g2));
+    const ux = (pins[0].x+pins[3].x)/2, uz = pins[0].z, uy = BBT+1.45;
+    box(4.5,2.0,0.16,M(0x1f5fbf),ux,uy,uz,g2);
+    [-1.25,1.25].forEach(dx=>{ const t = new THREE.Mesh(new THREE.CylinderGeometry(0.8,0.8,1.2,28), M(0xcfd6d9,{metalness:0.8, roughness:0.3})); t.rotation.x = Math.PI/2; t.position.set(ux+dx,uy,uz+0.68); g2.add(t);
+      const m = new THREE.Mesh(new THREE.CircleGeometry(0.62,24), M(0x2a2f33)); m.position.set(ux+dx,uy,uz+1.29); g2.add(m); });
+    box(0.5,0.35,0.2,M(0xc0c6ca,{metalness:0.7}),ux,uy+0.75,uz+0.12,g2);
+    wire(hole(44,"e"), hole(44,"Tp"), 0xd83a2e, 0.3, g2, 0.04);
+    wire(hole(47,"e"), hole(47,"Tm"), 0x1d1d1d, 0.3, g2, 0.04);
+    wire(hole(45,"e"), pinTop(12), 0x2fb7c4, 3.3, g2);
+    wire(hole(46,"e"), pinTop(13), 0xe0559b, 3.5, g2);
+    const obs = new THREE.Mesh(new THREE.BoxGeometry(2.4,2.6,0.15), new THREE.MeshStandardMaterial({color:0xf0a35e, transparent:true, opacity:0.6, roughness:0.6}));
+    obs.position.set(ux, uy, uz+4); g2.add(obs);
+    parts.ultra = {obs, z0: uz+1.4}; }
+  /* ---------- wyświetlacz LCD 16x2 z I2C ---------- */
+  if(!board.lcd){ board.lcd = ["",""]; board.lcdDirty = true; const _rs = board.reset; board.reset = function(){ _rs.call(this); this.lcd = ["",""]; this.lcdDirty = true; }; }
+  { const g2 = grp("lcd");
+    const lx = 8.4, lz = -3.4;
+    const holder = new THREE.Group(); holder.position.set(lx,0,lz); holder.rotation.x = -0.3; g2.add(holder);
+    box(8.0,3.6,0.16,M(0x1f7a3c),0,1.9,0,holder);
+    box(7.3,2.6,0.14,M(0x15181a),0,2.0,0.15,holder);
+    const lc = document.createElement("canvas"); lc.width = 640; lc.height = 170;
+    const lt = new THREE.CanvasTexture(lc); lt.encoding = THREE.sRGBEncoding;
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(6.6,1.75), new THREE.MeshBasicMaterial({map:lt})); scr.position.set(0,2.0,0.23); holder.add(scr);
+    box(4.2,1.7,0.5,M(0x1b1e20),-1.0,1.3,-0.35,holder);
+    for(let i=0;i<4;i++) box(0.08,0.5,0.08,metal,-3.4+i*0.25,0.35,-0.45,holder);
+    const pinW = i => V(lx-3.4+i*0.25, 0.25, lz-0.3);
+    wire(pinW(0), hole(50,"Tm"), 0x1d1d1d, 1.0, g2, 0.04);
+    wire(pinW(1), hole(52,"Tp"), 0xd83a2e, 1.0, g2, 0.04);
+    wire(pinW(2), anTop(4), 0x2f7de1, 1.6, g2);
+    wire(pinW(3), anTop(5), 0xf2b600, 1.7, g2);
+    function drawLcd(){ const g = lc.getContext("2d"); g.fillStyle = "#1d5fd0"; g.fillRect(0,0,640,170);
+      g.font = "bold 58px 'Courier New', monospace"; g.textAlign = "center"; g.textBaseline = "middle";
+      for(let r=0;r<2;r++) for(let c=0;c<16;c++){ g.fillStyle = "#2a6ce0"; g.fillRect(c*40+3, 10+r*80, 34, 70); const ch = (board.lcd[r]||"")[c]; if(ch && ch!==" "){ g.fillStyle = "#ffffff"; g.fillText(ch, c*40+20, 47+r*80); } }
+      lt.needsUpdate = true; }
+    drawLcd();
+    parts.lcd = {draw: drawLcd}; }
+
+  /* ---------- klawiatura membranowa 4x4 ---------- */
+  { const g2 = grp("keypad");
+    const kx = -9.0, kz = -3.4;
+    const holder = new THREE.Group(); holder.position.set(kx,0,kz); holder.rotation.x = -1.0; g2.add(holder);
+    box(6.0,7.0,0.12,M(0x17191b),0,3.7,0,holder);
+    const kc = document.createElement("canvas"); kc.width = 480; kc.height = 560;
+    const kt = new THREE.CanvasTexture(kc); kt.encoding = THREE.sRGBEncoding;
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(5.6,6.5), new THREE.MeshBasicMaterial({map:kt})); face.position.set(0,3.7,0.07); holder.add(face);
+    box(1.6,1.0,0.03,M(0x2b2b2b),0,0.3,0.02,holder);
+    const RC = [0x7a4a2a,0xd83a2e,0xf08a24,0xf2c200,0x2bb24c,0x2f7de1,0x8a4fd1,0x9aa0a4];
+    const kpin = i => V(kx-0.7+i*0.2, 0.15, kz+0.25);
+    [anTop(0),anTop(1),anTop(2),anTop(3),pinTop(5),pinTop(4),pinTop(3),pinTop(2)].forEach((t,i)=> wire(kpin(i), t, RC[i], 2.2+i*0.12, g2, 0.04));
+    const KEYS = ["1","2","3","A","4","5","6","B","7","8","9","C","*","0","#","D"];
+    function drawKeys(){ const g = kc.getContext("2d"); g.fillStyle = "#202426"; g.fillRect(0,0,480,560);
+      g.font = "bold 56px Lexend, Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+      KEYS.forEach((k,i)=>{ const c = i%4, r = Math.floor(i/4), x = 22+c*114, y = 30+r*132, down = ui.keyDown===k;
+        g.fillStyle = down ? "#E8792F" : (/[A-D]/.test(k) ? "#d94a3a" : (/[*#]/.test(k) ? "#2f6fd6" : "#f2f2f0")); g.fillRect(x,y,96,110);
+        g.fillStyle = (down || /[A-D*#]/.test(k)) ? "#ffffff" : "#1b1e20"; g.fillText(k, x+48, y+58); });
+      kt.needsUpdate = true; }
+    drawKeys();
+    parts.keypad = {draw: drawKeys, last: null}; }
+
   /* ---------- kamera ---------- */
   const view = { rotY:0, rotX:0, dist:1, cx:CX, dist0:1, px:0, pz:0, mode:"rotate" };
   function applyView(){ pivot.rotation.y = view.rotY; pivot.rotation.x = view.rotX;
@@ -542,8 +610,8 @@ function scheduleRender(){ needRender = true; if(typeof renderStates === 'functi
   const setMode = m=>{ view.mode = m; document.getElementById("modeRotate").setAttribute("aria-pressed", m==="rotate"); document.getElementById("modePan").setAttribute("aria-pressed", m==="pan"); stage.classList.toggle("panning", m==="pan"); };
   document.getElementById("modeRotate").onclick = ()=> setMode("rotate");
   document.getElementById("modePan").onclick = ()=> setMode("pan");
-  document.getElementById("resetView").onclick = ()=>{ view.rotY=0; view.rotX=0; view.px=0; view.pz=0; view.dist=view.dist0; applyView(); };
-  scene3.focus = (cx, dist)=>{ view.cx = cx; pivot.position.x = cx; root.position.x = -cx; view.rotY = 0; view.rotX = 0; view.px = 0; view.pz = 0; view.dist = view.dist0 = dist; applyView(); };
+  document.getElementById("resetView").onclick = ()=>{ view.rotY=0; view.rotX=0; view.px=0; view.pz=view.pz0||0; view.dist=view.dist0; applyView(); };
+  scene3.focus = (cx, dist, pz)=>{ view.cx = cx; pivot.position.x = cx; root.position.x = -cx; view.rotY = 0; view.rotX = 0; view.px = 0; view.pz = view.pz0 = pz||0; view.dist = view.dist0 = dist; applyView(); };
   function resize(){ const w = stage.clientWidth, h = stage.clientHeight; if(!w || !h) return; renderer.setSize(w,h,false); camera.aspect = w/h; camera.updateProjectionMatrix(); applyView(); }
   new ResizeObserver(resize).observe(stage); resize();
 
@@ -570,6 +638,9 @@ function scheduleRender(){ needRender = true; if(typeof renderStates === 'functi
     parts.light.glowMat.opacity = 0.04 + ui.A0/1023*0.42;
     parts.pot.knob.rotation.y = -(ui.A1/1023*270-135)*Math.PI/180;
     parts.servo.arm.rotation.y = (servoShown-90)*Math.PI/180;
+    parts.ultra.obs.position.z = parts.ultra.z0 + Math.min(ui.dist||30, 60)*0.1;
+    if(board.lcdDirty){ board.lcdDirty = false; parts.lcd.draw(); }
+    if(parts.keypad.last !== ui.keyDown){ parts.keypad.last = ui.keyDown; parts.keypad.draw(); }
     renderer.render(scene, camera);
   }
   requestAnimationFrame(frame);
@@ -615,7 +686,13 @@ Blockly.common.defineBlocksWithJsonArray([
   // Czujniki analogowe
   {type:"cd_light_val", message0:"light pin %1 odczytaj natężenie", args0:[{type:"field_dropdown",name:"PIN",options:APINS}], output:"Number", colour:C_CZUJ},
   {type:"cd_light_is", message0:"light pin %1 wskazuje, że jest %2", args0:[{type:"field_dropdown",name:"PIN",options:APINS},{type:"field_dropdown",name:"S",options:[["jasno","1"],["ciemno","0"]]}], output:"Boolean", colour:C_CZUJ},
-  {type:"cd_lm35", message0:"LM35 pin %1 odczytaj temp. w %2", args0:[{type:"field_dropdown",name:"PIN",options:withDefault(APINS,"A1")},{type:"field_dropdown",name:"U",options:[["°C","C"],["°F","F"]]}], output:"Number", colour:C_CZUJ, tooltip:"Czujnik temperatury LM35. Zwraca temperaturę w stopniach."}
+  {type:"cd_lm35", message0:"LM35 pin %1 odczytaj temp. w %2", args0:[{type:"field_dropdown",name:"PIN",options:withDefault(APINS,"A1")},{type:"field_dropdown",name:"U",options:[["°C","C"],["°F","F"]]}], output:"Number", colour:C_CZUJ, tooltip:"Czujnik temperatury LM35. Zwraca temperaturę w stopniach."},
+  {type:"cd_ultra", message0:"Ultrasonic - odczytaj odległość (w cm). %1 TRIG pin %2 ECHO pin %3", args0:[{type:"input_dummy"},{type:"field_dropdown",name:"TRIG",options:withDefault(DPINS,"12")},{type:"field_dropdown",name:"ECHO",options:withDefault(DPINS,"13")}], output:"Number", colour:"#6A9CAB", tooltip:"Czujnik odległości HC-SR04. Zwraca odległość w centymetrach."},
+  {type:"cd_lcd_config", message0:"LCD Konfiguracja (I²C) %1 Typ: %2 adres I²C: %3", args0:[{type:"input_dummy"},{type:"field_dropdown",name:"T",options:[["2x16","2x16"]]},{type:"field_dropdown",name:"A",options:[["0x27","0x27"],["0x3F","0x3F"]]}], colour:"#8E5BA8", tooltip:"Stoi osobno, obok programu głównego."},
+  {type:"cd_lcd_print", message0:"LCD wypisz %1 wiersz %2 kolumna %3", args0:[{type:"input_value",name:"V"},{type:"field_dropdown",name:"R",options:[["1","1"],["2","2"]]},{type:"field_number",name:"C",value:1,min:1,max:16,precision:1}], inputsInline:true, previousStatement:null, nextStatement:null, colour:"#8E5BA8"},
+  {type:"cd_lcd_clear", message0:"LCD wyczyść ekran", previousStatement:null, nextStatement:null, colour:"#8E5BA8"},
+  {type:"cd_keypad_config", message0:"Konfiguracja - klawiatura 4x4 %1 wiersze: A0 A1 A2 A3 %2 kolumny: 5 4 3 2", args0:[{type:"input_dummy"},{type:"input_dummy"}], colour:"#5C8FA8", tooltip:"Stoi osobno, obok programu głównego."},
+  {type:"cd_keypad_read", message0:"klawiatura 4x4 odczytaj klawisz", output:null, colour:"#5C8FA8", tooltip:"Zwraca wciśnięty klawisz, np. „5” albo „A”. Gdy nic nie wciśnięto, zwraca pusty tekst."}
 ]);
 const theme = Blockly.Theme.defineTheme("cd", {base:Blockly.Themes.Classic,
   blockStyles:{ math_blocks:{colourPrimary:C_DANE}, text_blocks:{colourPrimary:C_TEKST}, variable_blocks:{colourPrimary:C_ZMIENNE}, logic_blocks:{colourPrimary:C_DANE}, loop_blocks:{colourPrimary:C_KONTROLA} },
@@ -651,6 +728,18 @@ const B = {
   lm35:()=>({type:"cd_lm35",fields:{PIN:"A1",U:"C"}}),
   gt:(a,n)=>({type:"cd_compare",fields:{OP:">"},inputs:{A:{block:a},B:{block:{type:"math_number",fields:{NUM:n}}}}}),
   tone:(f,d)=>({type:"cd_tone",inputs:{F:B.n(f),D:B.n(d)}}),
+  ultra:()=>({type:"cd_ultra",fields:{TRIG:"12",ECHO:"13"}}),
+  lt:(a,n)=>({type:"cd_compare",fields:{OP:"<"},inputs:{A:{block:a},B:{block:{type:"math_number",fields:{NUM:n}}}}}),
+  txt:t=>({type:"text",fields:{TEXT:t}}),
+  lcdCfg:()=>({type:"cd_lcd_config",fields:{T:"2x16",A:"0x27"},x:24,y:24}),
+  lcdPrint:(v,r,c)=>({type:"cd_lcd_print",fields:{R:String(r),C:c},inputs:{V:{block:v}}}),
+  lcdClear:()=>({type:"cd_lcd_clear"}),
+  keyCfg:(y)=>({type:"cd_keypad_config",x:24,y:y||24}),
+  keyRead:()=>({type:"cd_keypad_read"}),
+  setK:(e)=>({type:"variables_set",fields:{VAR:{id:"vK"}},inputs:{VALUE:{block:e}}}),
+  getK:()=>({type:"variables_get",fields:{VAR:{id:"vK"}}}),
+  isK:(op,s)=>({type:"cd_compare",fields:{OP:op},inputs:{A:{block:{type:"variables_get",fields:{VAR:{id:"vK"}}}},B:{block:{type:"text",fields:{TEXT:s}}}}}),
+  withK:(prog)=>{ prog.variables = [{name:"klawisz",id:"vK"}]; return prog; },
   buzzCfg:(pin,vol)=>({type:"cd_buzzer_config",fields:{PIN:String(pin),VOL:vol}}),
   note:(n,d)=>({type:"cd_note",fields:{N:String(n),D:String(d)}}),
   IF:(c,t)=>({type:"cd_if",inputs:{COND:{block:c},DO:B.chain(t)}}),
@@ -689,6 +778,8 @@ function generateCpp(){
       case "cd_button": ctx.inp.add(b.getFieldValue("PIN")); return "(digitalRead("+b.getFieldValue("PIN")+") == "+(b.getFieldValue("IS")==="1"?"HIGH":"LOW")+")";
       case "cd_light_val": return "analogRead("+b.getFieldValue("PIN")+")";
       case "cd_light_is": return "(analogRead("+b.getFieldValue("PIN")+") "+(b.getFieldValue("S")==="1"?">= 500":"< 500")+")";
+      case "cd_keypad_read": return "keypadKey()";
+      case "cd_ultra": return "odleglosc("+b.getFieldValue("TRIG")+", "+b.getFieldValue("ECHO")+")";
       case "cd_lm35": { const c = "(analogRead("+b.getFieldValue("PIN")+") * 500.0 / 1023)"; return b.getFieldValue("U")==="F" ? "("+c+" * 9 / 5 + 32)" : c; }
       case "variables_get": return cppName(b.getField("VAR").getText());
       default: return "0";
@@ -705,6 +796,8 @@ function generateCpp(){
       case "cd_ifelse": return p+"if ("+val(b,"COND","false")+") {\n"+stmts(b.getInputTargetBlock("DO"),n+1)+p+"} else {\n"+stmts(b.getInputTargetBlock("ELSE"),n+1)+p+"}\n";
       case "cd_repeat": { const c = "i"+(++ctx.loopN); return p+"for (int "+c+" = 0; "+c+" < "+val(b,"N")+"; "+c+"++) {\n"+stmts(b.getInputTargetBlock("DO"),n+1)+p+"}\n"; }
       case "cd_while": { const c = val(b,"COND","false"); return p+"while ("+(b.getFieldValue("M")==="until" ? "!"+c : c)+") {\n"+stmts(b.getInputTargetBlock("DO"),n+1)+p+"}\n"; }
+      case "cd_lcd_print": return p+"lcdPrint("+b.getFieldValue("R")+", "+Number(b.getFieldValue("C"))+", "+val(b,"V",'""')+");\n";
+      case "cd_lcd_clear": return p+"lcdClear();\n";
       case "cd_buzzer_config": return p+"pinMode("+b.getFieldValue("PIN")+", OUTPUT);\n";
       case "cd_note": { const d = b.getFieldValue("D"); return p+"tone("+BZ+", "+b.getFieldValue("N")+", "+d+");\n"+p+"delay("+d+");\n"; }
       case "cd_tone": { const d = val(b,"D"); return p+"tone("+BZ+", "+val(b,"F")+", "+d+");\n"+p+"delay("+d+");\n"; }
@@ -777,7 +870,32 @@ const LESSONS = [
     parts:[{type:"led",pin:10,slot:0},{type:"led",pin:9,slot:1},{type:"temp"},{type:"ldr",slot:2}],
     need:["2 diody (czerwona i żółta) i 2 rezystory 220 Ω","czujnik temperatury LM35 z lekcji 9","czujnik światła i rezystor 10 kΩ z lekcji 7","przewody połączeniowe"],
     steps:["Podłącz czerwoną diodę do pinu 10, a żółtą do pinu 9.","Podłącz czujnik temperatury LM35 jak w lekcji 9 (środkowa nóżka do A1).","Podłącz czujnik światła jak w lekcji 7 (do A0).","Pin 5V połącz z linią +, a pin GND z linią −.","W symulatorze zmieniaj temperaturę i jasność suwakami pod płytką."],
-    sol:()=>B.prog([],[B.IFE(B.gt(B.lm35(),25),[B.led(1,10)],[B.led(0,10)]),B.IFE(B.light(0),[B.led(1,9)],[B.led(0,9)]),B.wait(0.5)]) }
+    sol:()=>B.prog([],[B.IFE(B.gt(B.lm35(),25),[B.led(1,10)],[B.led(0,10)]),B.IFE(B.light(0),[B.led(1,9)],[B.led(0,9)]),B.wait(0.5)]) },
+  { id:"l11", title:"Czujnik odległości", goal:"Gdy przeszkoda jest bliżej niż 20 cm, świeci czerwona dioda. Gdy jest dalej, świeci zielona.",
+    parts:[{type:"led",pin:10,slot:0},{type:"led",pin:8,slot:1},{type:"ultra"}],
+    need:["płytka Arduino UNO i kabel USB","płytka stykowa","czujnik odległości HC-SR04","2 diody (czerwona i zielona) i 2 rezystory 220 Ω","przewody połączeniowe"],
+    steps:["Podłącz czerwoną diodę do pinu 10, a zieloną do pinu 8, jak w lekcji 2.","Wstaw czujnik w płytkę stykową „oczami” do przodu. Ma 4 nóżki: VCC, Trig, Echo, GND.","VCC połącz z linią + (5V), a GND z linią −.","Trig połącz z pinem 12 (turkusowy przewód), a Echo z pinem 13 (różowy przewód).","Pin 5V połącz z linią +, a pin GND z linią −.","W symulatorze zmieniaj odległość suwakiem pod płytką."],
+    sol:()=>B.prog([],[B.IFE(B.lt(B.ultra(),20),[B.led(1,10),B.led(0,8)],[B.led(0,10),B.led(1,8)]),B.wait(0.2)]) },
+  { id:"l12", title:"Wyświetlacz LCD", goal:"Na wyświetlaczu pojawia się powitanie, a w drugim wierszu licznik sekund.",
+    parts:[{type:"lcd"}],
+    need:["płytka Arduino UNO i kabel USB","płytka stykowa","wyświetlacz LCD 16x2 z modułem I²C","przewody połączeniowe"],
+    steps:["Moduł I²C z tyłu wyświetlacza ma 4 nóżki: GND, VCC, SDA, SCL.","GND połącz z linią −, a VCC z linią +.","SDA połącz z pinem A4 (niebieski przewód), a SCL z pinem A5 (żółty przewód).","Pin 5V połącz z linią +, a pin GND z linią −.","Obok programu stoi blok „LCD Konfiguracja”. Jeśli ekran nic nie pokazuje, zmień w nim adres na 0x3F.","Wyświetlacz nie pokazuje polskich liter, dlatego piszemy bez ogonków."],
+    sol:()=>B.prog([B.lcdClear(),B.lcdPrint(B.txt("Witaj, Arduino!"),1,1)],[B.lcdPrint(B.txt("Czas:"),2,1),B.lcdPrint({type:"cd_time",fields:{U:"s"}},2,7),B.wait(1)],[B.lcdCfg()]) },
+  { id:"l13", title:"Miernik odległości", goal:"Wyświetlacz pokazuje, jak daleko od czujnika jest przeszkoda.",
+    parts:[{type:"ultra"},{type:"lcd"}],
+    need:["czujnik odległości HC-SR04 z lekcji 11","wyświetlacz LCD 16x2 z I²C z lekcji 12","przewody połączeniowe"],
+    steps:["Podłącz czujnik odległości jak w lekcji 11 (Trig do pinu 12, Echo do pinu 13).","Podłącz wyświetlacz jak w lekcji 12 (SDA do A4, SCL do A5).","Pin 5V połącz z linią +, a pin GND z linią −.","W symulatorze przesuwaj suwak i patrz, jak zmienia się liczba na ekranie."],
+    sol:()=>B.prog([],[B.lcdClear(),B.lcdPrint(B.txt("Odleglosc:"),1,1),B.lcdPrint(B.ultra(),2,1),B.lcdPrint(B.txt("cm"),2,5),B.wait(0.5)],[B.lcdCfg()]) },
+  { id:"l14", title:"Klawiatura numeryczna", goal:"Wciśnięty klawisz pojawia się na wyświetlaczu LCD.",
+    parts:[{type:"keypad"},{type:"lcd"}],
+    need:["płytka Arduino UNO i kabel USB","klawiatura membranowa 4x4","wyświetlacz LCD 16x2 z I²C z lekcji 12","przewody połączeniowe"],
+    steps:["Klawiatura ma taśmę z 8 wyprowadzeniami. Pierwsze 4 to wiersze, kolejne 4 to kolumny.","Wiersze połącz z pinami A0, A1, A2, A3.","Kolumny połącz z pinami 5, 4, 3, 2.","Wyświetlacz podłącz jak w lekcji 12 (SDA do A4, SCL do A5, zasilanie do linii + i −).","Program zapisuje wciśnięty klawisz w zmiennej „klawisz”, czyli w pudełku na wartość.","W symulatorze klikaj klawisze pod płytką."],
+    sol:()=>B.withK(B.prog([B.lcdClear(),B.lcdPrint(B.txt("Wcisnij klawisz"),1,1)],[B.setK(B.keyRead()),B.IF(B.isK("!=",""),[B.lcdClear(),B.lcdPrint(B.txt("Wcisnieto:"),1,1),B.lcdPrint(B.getK(),2,1)]),B.wait(50,"ms")],[B.lcdCfg(),B.keyCfg(120)])) },
+  { id:"l15", title:"Pianinko z klawiatury", goal:"Klawisze 1–5 grają nuty: C, D, E, F, G. Możesz zagrać prostą melodię.",
+    parts:[{type:"keypad"},{type:"buzzer"}],
+    need:["płytka Arduino UNO i kabel USB","płytka stykowa","klawiatura membranowa 4x4","brzęczyk pasywny","przewody połączeniowe"],
+    steps:["Podłącz klawiaturę jak w lekcji 14 (wiersze do A0–A3, kolumny do 5, 4, 3, 2).","Podłącz brzęczyk jak w lekcji 4 (pin 7 i linia −).","Pin GND połącz z linią −.","Obok programu stoją dwa bloki konfiguracji: brzęczyka i klawiatury.","Spróbuj zagrać: 3 3 4 5 5 4 3 2 1 1 2 3 3 2 2 („Oda do radości”)."],
+    sol:()=>B.withK(B.prog([],[B.setK(B.keyRead()),B.IF(B.isK("==","1"),[B.note(262,250)]),B.IF(B.isK("==","2"),[B.note(294,250)]),B.IF(B.isK("==","3"),[B.note(330,250)]),B.IF(B.isK("==","4"),[B.note(349,250)]),B.IF(B.isK("==","5"),[B.note(392,250)]),B.wait(20,"ms")],[Object.assign(B.buzzCfg(7,10),{x:24,y:24}),B.keyCfg(130)])) }
 ];
 B.servoA = a => ({type:"cd_servo",fields:{PIN:"6"},inputs:{A:B.n(a)}});
 
@@ -806,6 +924,24 @@ const lightRange = document.getElementById("lightRange");
 lightRange.addEventListener("input", ()=>{ ui.A0 = +lightRange.value; document.getElementById("lightVal").textContent = ui.A0 < 500 ? "ciemno" : "jasno"; scheduleRender(); });
 const tempRange = document.getElementById("tempRange");
 tempRange.addEventListener("input", ()=>{ ui.A1 = Math.round(+tempRange.value*1023/500); document.getElementById("tempVal").textContent = tempRange.value; scheduleRender(); });
+const distRange = document.getElementById("distRange");
+ui.dist = +distRange.value;
+distRange.addEventListener("input", ()=>{ ui.dist = +distRange.value; document.getElementById("distVal").textContent = distRange.value; scheduleRender(); });
+API_NAMES.push("odleglosc","lcdPrint","lcdClear");
+api.odleglosc = ()=> ui.dist;
+api.lcdPrint = (r,c,v)=>{ r = Math.max(1,Math.min(2,Number(r)||1))-1; c = Math.max(1,Math.min(16,Number(c)||1))-1;
+  const s = typeof v === "number" ? String(Math.trunc(v)) : String(v); let line = (board.lcd[r]||"").padEnd(16," ");
+  line = (line.slice(0,c) + s + line.slice(c+s.length)).slice(0,16); board.lcd[r] = line; board.lcdDirty = true; scheduleRender(); };
+api.lcdClear = ()=>{ board.lcd = ["",""]; board.lcdDirty = true; scheduleRender(); };
+API_NAMES.push("keypadKey");
+api.keypadKey = ()=>{ const k = ui.key || ""; ui.key = ""; return k; };
+(function(){ const kp = document.getElementById("keypad");
+  ["1","2","3","A","4","5","6","B","7","8","9","C","*","0","#","D"].forEach(k=>{ const b = document.createElement("button"); b.type = "button"; b.textContent = k; if(/[A-D]/.test(k)) b.classList.add("letter");
+    const up = ()=>{ b.classList.remove("down"); if(ui.keyDown===k){ ui.keyDown = null; scheduleRender(); } };
+    b.addEventListener("pointerdown", e=>{ e.preventDefault(); ui.key = k; ui.keyDown = k; b.classList.add("down"); scheduleRender(); });
+    ["pointerup","pointerleave","pointercancel"].forEach(ev=> b.addEventListener(ev, up));
+    kp.appendChild(b); });
+})();
 function openLesson(id){
   if(board.running){ runToken++; stopRun(); }
   current = LESSONS.find(l=>l.id===id) || LESSONS[0];
@@ -817,8 +953,10 @@ function openLesson(id){
   document.getElementById("pressBox").hidden = !current.parts.some(p=>p.type==="button");
   document.getElementById("lightBox").hidden = !current.parts.some(p=>p.type==="ldr");
   document.getElementById("tempBox").hidden = !current.parts.some(p=>p.type==="temp");
+  document.getElementById("distBox").hidden = !current.parts.some(p=>p.type==="ultra");
+  document.getElementById("keyBox").hidden = !current.parts.some(p=>p.type==="keypad");
   board.reset(); hideMsg(); ui.button = false; ui.A0 = +lightRange.value; ui.A1 = Math.round(+tempRange.value*1023/500);
-  if(scene3.ok){ scene3.setVisible(partIds(current)); const sv = current.parts.some(p=>p.type==="servo"); scene3.focus(sv ? 1.6 : -2.1, sv ? 0.78 : 0.7); }
+  if(scene3.ok){ scene3.setVisible(partIds(current)); const has = t=> current.parts.some(p=>p.type===t); if(has("keypad") && has("lcd")) scene3.focus(0, 1.2, -1.6); else if(has("keypad")) scene3.focus(-3.5, 1.0, -1.6); else if(has("lcd")) scene3.focus(3.2, 0.92); else if(has("ultra")) scene3.focus(0.6, 0.8); else if(has("servo")) scene3.focus(1.6, 0.78); else scene3.focus(-2.1, 0.7); }
   renderLessons(); showProgram();
 }
 
