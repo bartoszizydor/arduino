@@ -306,9 +306,10 @@ function scheduleRender(){ needRender = true; if(typeof renderStates === 'functi
   const dX = p => p <= 7 ? 2.92 - p*0.254 : 0.736 - (p-8)*0.254;
   const pwrX = { NC:-0.638, IOREF:-0.384, RESET:-0.13, "3V3":0.124, "5V":0.378, GND:0.632, GND2:0.886, VIN:1.14 };
   const aX = i => 1.65 + i*0.254;
-  const pinTop = p => V(dX(p), PY+HH, HZd);
-  const pwrTop = n => V(pwrX[n], PY+HH, HZp);
-  const anTop = i => V(aX(i), PY+HH, HZp);
+  const tagV = (v, t, k) => { v.tag = t; v.tagK = k; return v; };
+  const pinTop = p => tagV(V(dX(p), PY+HH, HZd), String(p), p);
+  const pwrTop = n => tagV(V(pwrX[n], PY+HH, HZp), n, n==="5V" ? 0 : 1);
+  const anTop = i => tagV(V(aX(i), PY+HH, HZp), "A"+i, i);
   {
     const S = 200, cv = document.createElement("canvas"); cv.width = BW*S; cv.height = BD*S;
     const g = cv.getContext("2d"), U = x => (x - (BX-BW/2))*S, W = z => (z - (BZ-BD/2))*S;
@@ -399,7 +400,16 @@ function scheduleRender(){ needRender = true; if(typeof renderStates === 'functi
     const c = new THREE.CubicBezierCurve3(p0, p0.clone().add(V(0,lift,0)), p3.clone().add(V(0,lift,0)), p3);
     parent.add(new THREE.Mesh(new THREE.TubeGeometry(c, 48, r, 8, false), M(color,{roughness:0.45})));
     [p0,p3].forEach(p=> rod(p.clone().add(V(0,-0.08,0)), p.clone().add(V(0,0.16,0)), r+0.012, tipMat, parent));
+    [p0,p3].forEach(p=>{ if(!p.tag) return; const s = pinTag(p.tag, color); const back = p.z < BZ;
+      s.position.set(p.x, p.y + 0.5 + (p.tagK % 3) * 0.4, p.z + (back ? -0.3 : 0.3)); parent.add(s);
+      rod(p.clone().add(V(0,0.18,0)), V(p.x, s.position.y-0.1, s.position.z), 0.012, M(color), parent); });
   }
+  function pinTag(txt, color){ const c = document.createElement("canvas"); c.width = 192; c.height = 96; const g = c.getContext("2d");
+    const col = "#" + new THREE.Color(color).getHexString();
+    g.fillStyle = "#ffffff"; g.strokeStyle = col; g.lineWidth = 10; g.beginPath(); g.roundRect ? g.roundRect(6,6,180,84,22) : g.rect(6,6,180,84); g.fill(); g.stroke();
+    g.fillStyle = "#1b1e20"; g.font = "800 " + (txt.length > 2 ? 46 : 56) + "px Lexend, Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(txt, 96, 52);
+    const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({map:t, depthTest:false, transparent:true})); s.scale.set(0.64,0.32,1); s.renderOrder = 11; return s; }
   function resistor(A, B, bands, parent){
     const y = BBT + 0.3, dir = B.clone().sub(A); dir.y = 0; const L = dir.length(); dir.normalize();
     const bl = Math.min(0.64, L - 0.14), mid = A.clone().add(B).multiplyScalar(0.5); mid.y = y;
@@ -470,7 +480,7 @@ function scheduleRender(){ needRender = true; if(typeof renderStates === 'functi
     wire(hole(28,"a"), hole(28,"Tm"), 0x1d1d1d, 0.35, g2, 0.04);
     parts.button = {cap, y0:BBT+0.42}; }
   { const g2 = grp("buttons4");
-    const caps = {}; const BC = [0x2f7de1,0x2bb24c,0xf2b600,0x8a4fd1];
+    const caps = {}; const BC = [0x2f7de1,0x2bb24c,0xf2b600,0xe0559b];
     [2,3,4,5].forEach((pin,i)=>{ const k = 30 + i*6;
       const L = [hole(k,"e"), hole(k+2,"e"), hole(k,"f"), hole(k+2,"f")];
       const c = L[0].clone().add(L[3]).multiplyScalar(0.5);
@@ -537,17 +547,17 @@ function scheduleRender(){ needRender = true; if(typeof renderStates === 'functi
 
   /* ---------- czujnik odległości HC-SR04 ---------- */
   { const g2 = grp("ultra");
-    const pins = [44,45,46,47].map(c=>hole(c,"a"));
+    const pins = [44,45,46,47].map(c=>hole(c,"j"));
     pins.forEach(h=> rod(h.clone().setY(BBT-0.05), h.clone().setY(BBT+0.5), 0.025, metal, g2));
     const ux = (pins[0].x+pins[3].x)/2, uz = pins[0].z, uy = BBT+1.45;
     box(4.5,2.0,0.16,M(0x1f5fbf),ux,uy,uz,g2);
     [-1.25,1.25].forEach(dx=>{ const t = new THREE.Mesh(new THREE.CylinderGeometry(0.8,0.8,1.2,28), M(0xcfd6d9,{metalness:0.8, roughness:0.3})); t.rotation.x = Math.PI/2; t.position.set(ux+dx,uy,uz+0.68); g2.add(t);
       const m = new THREE.Mesh(new THREE.CircleGeometry(0.62,24), M(0x2a2f33)); m.position.set(ux+dx,uy,uz+1.29); g2.add(m); });
     box(0.5,0.35,0.2,M(0xc0c6ca,{metalness:0.7}),ux,uy+0.75,uz+0.12,g2);
-    wire(hole(44,"e"), hole(44,"Tp"), 0xd83a2e, 0.3, g2, 0.04);
-    wire(hole(47,"e"), hole(47,"Tm"), 0x1d1d1d, 0.3, g2, 0.04);
-    wire(hole(45,"e"), pinTop(12), 0x2fb7c4, 3.3, g2);
-    wire(hole(46,"e"), pinTop(13), 0xe0559b, 3.5, g2);
+    wire(hole(44,"f"), hole(43,"Tp"), 0xd83a2e, 0.9, g2, 0.04);
+    wire(hole(47,"f"), hole(48,"Tm"), 0x1d1d1d, 0.9, g2, 0.04);
+    wire(hole(45,"f"), pinTop(12), 0x2fb7c4, 2.6, g2);
+    wire(hole(46,"f"), pinTop(13), 0xe0559b, 2.9, g2);
     const obs = new THREE.Mesh(new THREE.BoxGeometry(2.4,2.6,0.15), new THREE.MeshStandardMaterial({color:0xf0a35e, transparent:true, opacity:0.6, roughness:0.6}));
     obs.position.set(ux, uy, uz+4); g2.add(obs);
     parts.ultra = {obs, z0: uz+1.4}; }
@@ -566,8 +576,8 @@ function scheduleRender(){ needRender = true; if(typeof renderStates === 'functi
     const pinW = i => V(lx-3.4+i*0.25, 0.25, lz-0.3);
     wire(pinW(0), hole(50,"Tm"), 0x1d1d1d, 1.0, g2, 0.04);
     wire(pinW(1), hole(52,"Tp"), 0xd83a2e, 1.0, g2, 0.04);
-    wire(pinW(2), anTop(4), 0x2f7de1, 1.6, g2);
-    wire(pinW(3), anTop(5), 0xf2b600, 1.7, g2);
+    wire(pinW(2), anTop(4), 0xf08a24, 3.4, g2);
+    wire(pinW(3), anTop(5), 0xf4f4f4, 3.6, g2);
     function drawLcd(){ const g = lc.getContext("2d"); const on = board.lcdOn!==false; g.fillStyle = on ? "#9cc33b" : "#46551f"; g.fillRect(0,0,640,170);
       g.font = "bold 58px 'Courier New', monospace"; g.textAlign = "center"; g.textBaseline = "middle";
       for(let r=0;r<2;r++) for(let c=0;c<16;c++){ g.fillStyle = on ? "#a8cf45" : "#4f5f25"; g.fillRect(c*40+3, 10+r*80, 34, 70); const ch = (board.lcd[r]||"")[c]; if(ch && ch!==" "){ g.fillStyle = "#1f2a12"; g.fillText(ch, c*40+20, 47+r*80); } }
@@ -656,7 +666,7 @@ function scheduleRender(){ needRender = true; if(typeof renderStates === 'functi
     parts.light.glowMat.opacity = 0.04 + ui.A0/1023*0.42;
     parts.pot.knob.rotation.y = -(ui.A1/1023*270-135)*Math.PI/180;
     parts.servo.arm.rotation.y = (servoShown-90)*Math.PI/180;
-    parts.ultra.obs.position.z = parts.ultra.z0 + Math.min(ui.dist||30, 60)*0.1;
+    parts.ultra.obs.position.z = parts.ultra.z0 + Math.min(ui.dist||30, 60)*0.05;
     if(board.lcdDirty){ board.lcdDirty = false; parts.lcd.draw(); }
     if(parts.keypad.last !== ui.keyDown){ parts.keypad.last = ui.keyDown; parts.keypad.draw(); }
     renderer.render(scene, camera);
@@ -899,12 +909,12 @@ const LESSONS = [
   { id:"l11", title:"Czujnik odległości", goal:"Gdy przeszkoda jest bliżej niż 20 cm, świeci czerwona dioda. Gdy jest dalej, świeci zielona.",
     parts:[{type:"led",pin:10,slot:0},{type:"led",pin:8,slot:1},{type:"ultra"}],
     need:["płytka Arduino UNO i kabel USB","płytka stykowa","czujnik odległości HC-SR04","2 diody (czerwona i zielona) i 2 rezystory 220 Ω","przewody połączeniowe"],
-    steps:["Podłącz czerwoną diodę do pinu 10, a zieloną do pinu 8, jak w lekcji 2.","Wstaw czujnik w płytkę stykową „oczami” do przodu. Ma 4 nóżki: VCC, Trig, Echo, GND.","VCC połącz z linią + (5V), a GND z linią −.","Trig połącz z pinem 12 (turkusowy przewód), a Echo z pinem 13 (różowy przewód).","Pin 5V połącz z linią +, a pin GND z linią −.","W symulatorze zmieniaj odległość suwakiem pod płytką."],
+    steps:["Podłącz czerwoną diodę do pinu 10, a zieloną do pinu 8, jak w lekcji 2.","Wstaw czujnik w dolną połowę płytki stykowej (rząd j), „oczami” do przodu. Ma 4 nóżki: VCC, Trig, Echo, GND.","VCC połącz z linią + (5V), a GND z linią −.","Trig połącz z pinem 12 (turkusowy przewód), a Echo z pinem 13 (różowy przewód).","Pin 5V połącz z linią +, a pin GND z linią −.","W symulatorze zmieniaj odległość suwakiem pod płytką."],
     sol:()=>B.prog([],[B.IFE(B.lt(B.ultra(),20),[B.led(1,10),B.led(0,8)],[B.led(0,10),B.led(1,8)]),B.wait(0.2)]) },
   { id:"l12", title:"Wyświetlacz LCD", goal:"Na wyświetlaczu pojawia się powitanie, a w drugim wierszu licznik sekund.",
     parts:[{type:"lcd"}],
     need:["płytka Arduino UNO i kabel USB","płytka stykowa","wyświetlacz LCD 16x2 z modułem I²C","przewody połączeniowe"],
-    steps:["Moduł I²C z tyłu wyświetlacza ma 4 nóżki: GND, VCC, SDA, SCL.","GND połącz z linią −, a VCC z linią +.","SDA połącz z pinem A4 (niebieski przewód), a SCL z pinem A5 (żółty przewód).","Pin 5V połącz z linią +, a pin GND z linią −.","Obok programu stoi blok „LCD Konfiguracja”. Jeśli ekran nic nie pokazuje, zmień w nim adres na 0x3F.","Polskie litery (ą, ę, ł…) pokażą się tylko wtedy, gdy w bloku konfiguracji zaznaczysz „dodaj wybrane polskie znaki”. Bez tego zamiast nich pojawi się znak zapytania."],
+    steps:["Moduł I²C z tyłu wyświetlacza ma 4 nóżki: GND, VCC, SDA, SCL.","GND połącz z linią −, a VCC z linią +.","SDA połącz z pinem A4 (pomarańczowy przewód), a SCL z pinem A5 (biały przewód).","Pin 5V połącz z linią +, a pin GND z linią −.","Obok programu stoi blok „LCD Konfiguracja”. Jeśli ekran nic nie pokazuje, zmień w nim adres na 0x3F.","Polskie litery (ą, ę, ł…) pokażą się tylko wtedy, gdy w bloku konfiguracji zaznaczysz „dodaj wybrane polskie znaki”. Bez tego zamiast nich pojawi się znak zapytania."],
     sol:()=>B.prog([B.lcdLines("Witaj, Arduino!","")],[B.lcdPrint(B.txt("Czas:"),2,1),B.lcdPrint({type:"cd_time",fields:{U:"s"}},2,7),B.wait(1)],[B.lcdCfg()]) },
   { id:"l13", title:"Miernik odległości", goal:"Wyświetlacz pokazuje, jak daleko od czujnika jest przeszkoda.",
     parts:[{type:"ultra"},{type:"lcd"}],
@@ -914,7 +924,7 @@ const LESSONS = [
   { id:"l14", title:"Przyciski i wyświetlacz", goal:"Wyświetlacz pokazuje, który z czterech przycisków wciskasz.",
     parts:[{type:"buttons4"},{type:"lcd"}],
     need:["płytka Arduino UNO i kabel USB","płytka stykowa","4 przyciski","4 rezystory 10 kΩ","wyświetlacz LCD 16x2 z I²C z lekcji 12","przewody połączeniowe"],
-    steps:["Każdy przycisk podłącz tak jak w lekcji 5: jedna nóżka do linii +, przeciwległa do pinu Arduino, a od niej rezystor 10 kΩ do linii −.","Przycisk 1 połącz z pinem 2, przycisk 2 z pinem 3, przycisk 3 z pinem 4, a przycisk 4 z pinem 5.","Wyświetlacz podłącz jak w lekcji 12 (SDA do A4, SCL do A5, zasilanie do linii + i −).","Pin 5V połącz z linią +, a pin GND z linią −.","W symulatorze przytrzymuj kolorowe przyciski pod płytką."],
+    steps:["Każdy przycisk podłącz tak jak w lekcji 5: jedna nóżka do linii +, przeciwległa do pinu Arduino, a od niej rezystor 10 kΩ do linii −.","Przycisk 1 połącz z pinem 2, przycisk 2 z pinem 3, przycisk 3 z pinem 4, a przycisk 4 z pinem 5.","Wyświetlacz podłącz jak w lekcji 12 (SDA do A4, SCL do A5, zasilanie do linii + i −).","Pin 5V połącz z linią +, a pin GND z linią −.","W symulatorze przytrzymuj kolorowe przyciski pod płytką. Kolor przewodu pasuje do koloru przycisku."],
     sol:()=>B.prog([B.lcdClear(),B.lcdPrint(B.txt("Wciśnij przycisk"),1,1)],[B.IF(B.btnP(2),[B.lcdClear(),B.lcdPrint(B.txt("Przycisk 1"),1,1)]),B.IF(B.btnP(3),[B.lcdClear(),B.lcdPrint(B.txt("Przycisk 2"),1,1)]),B.IF(B.btnP(4),[B.lcdClear(),B.lcdPrint(B.txt("Przycisk 3"),1,1)]),B.IF(B.btnP(5),[B.lcdClear(),B.lcdPrint(B.txt("Przycisk 4"),1,1)]),B.wait(50,"ms")],[B.lcdCfg(true)]) },
   { id:"l15", title:"Pianinko z przycisków", goal:"Każdy z czterech przycisków gra inną nutę: C, D, E, F.",
     parts:[{type:"buttons4"},{type:"buzzer"}],
@@ -944,7 +954,7 @@ push.addEventListener("pointerdown", e=>{ e.preventDefault(); push.setPointerCap
 push.addEventListener("keydown", e=>{ if(e.key===" "||e.key==="Enter"){ e.preventDefault(); setBtn(true); } });
 push.addEventListener("keyup", e=>{ if(e.key===" "||e.key==="Enter") setBtn(false); });
 push.addEventListener("contextmenu", e=>e.preventDefault());
-(function(){ const box = document.getElementById("btns4"); const NAMES = {2:"1 (pin 2)",3:"2 (pin 3)",4:"3 (pin 4)",5:"4 (pin 5)"}; const COL = {2:"#2f7de1",3:"#2bb24c",4:"#f2b600",5:"#8a4fd1"};
+(function(){ const box = document.getElementById("btns4"); const NAMES = {2:"1 (pin 2)",3:"2 (pin 3)",4:"3 (pin 4)",5:"4 (pin 5)"}; const COL = {2:"#2f7de1",3:"#2bb24c",4:"#f2b600",5:"#e0559b"};
   [2,3,4,5].forEach(pn=>{ const w = document.createElement("div"); w.className = "one";
     const b = document.createElement("div"); b.className = "push"; b.setAttribute("role","button"); b.tabIndex = 0; b.setAttribute("aria-label","Przycisk "+NAMES[pn]+", przytrzymaj");
     b.style.background = "radial-gradient(circle at 40% 35%,"+COL[pn]+"cc,"+COL[pn]+")";
@@ -996,7 +1006,7 @@ function openLesson(id){
   document.getElementById("distBox").hidden = !current.parts.some(p=>p.type==="ultra");
   document.getElementById("keyBox").hidden = !current.parts.some(p=>p.type==="keypad");
   board.reset(); hideMsg(); ui.button = false; ui.A0 = +lightRange.value; ui.A1 = Math.round(+tempRange.value*1023/500);
-  if(scene3.ok){ scene3.setVisible(partIds(current)); const has = t=> current.parts.some(p=>p.type===t); if(has("buttons4") && has("lcd")) scene3.focus(2.6, 1.05); else if(has("buttons4")) scene3.focus(1.2, 0.9); else if(has("keypad") && has("lcd")) scene3.focus(0, 1.2, -1.6); else if(has("keypad")) scene3.focus(-3.5, 1.0, -1.6); else if(has("lcd")) scene3.focus(3.2, 0.92); else if(has("ultra")) scene3.focus(0.6, 0.8); else if(has("servo")) scene3.focus(1.6, 0.78); else scene3.focus(-2.1, 0.7); }
+  if(scene3.ok){ scene3.setVisible(partIds(current)); const has = t=> current.parts.some(p=>p.type===t); if(has("buttons4") && has("lcd")) scene3.focus(2.6, 1.05); else if(has("buttons4")) scene3.focus(1.2, 0.9); else if(has("keypad") && has("lcd")) scene3.focus(0, 1.2, -1.6); else if(has("keypad")) scene3.focus(-3.5, 1.0, -1.6); else if(has("lcd") && has("ultra")) scene3.focus(3.2, 1.0, 1.2); else if(has("lcd")) scene3.focus(3.2, 0.92); else if(has("ultra")) scene3.focus(0.6, 0.85, 1.2); else if(has("servo")) scene3.focus(1.6, 0.78); else scene3.focus(-2.1, 0.7); }
   renderLessons(); showProgram();
 }
 
